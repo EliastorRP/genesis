@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Accès restreint</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg">
+  <div class="noise"></div>
+  <div class="scanlines"></div>
+
+  <main class="frame">
+    <header class="top">
+      <div class="sig">MMH / PROTOCOL</div>
+      <div class="status" id="statusDot">
+        <span class="dot"></span>
+        <span class="txt">CHAMBRE SCELLÉE</span>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h1 class="title glitch" data-text="ACCÈS NIVEAU 4">ACCÈS RESTREINT</h1>
+      <p class="subtitle">
+        Un seuil a été franchi. Pour poursuivre, fournissez la <span class="accent">clé</span>.
+      </p>
+
+      <form class="form" id="pwdForm" autocomplete="off">
+        <label class="label" for="pwd">Mot de passe</label>
+        <div class="fieldWrap">
+          <input id="pwd" class="field" type="password" placeholder="••••••••••" required />
+          <button class="btnIcon" type="button" id="toggle">↯</button>
+        </div>
+
+        <button class="btn" type="submit">
+          <span class="btnGlow"></span>
+          DÉVERROUILLER
+        </button>
+
+        <p class="hint" id="hint">
+          <span class="mono">log:</span> attente d’authentification…
+        </p>
+      </form>
+
+      <div class="footer">
+        <span class="mono">MMH-SEC</span>
+        <span class="mono">|</span>
+        <span class="mono" id="clock"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+/* ================= CONFIG ================= */
+const SALT = "MMH::davidsonne::v1::salt";
+const EXPECTED_HASH_HEX = "53be730cb75514ff409737f347b00127c0a0b307caf07818cb84c9ddfb7f6e50";
+
+const TOKEN_KEY = "mmh_access_token";
+const TOKEN_VALUE = "mmh_ok_v1";
+
+/* ================= UI ================= */
+const form = document.getElementById("pwdForm");
+const pwd = document.getElementById("pwd");
+const hint = document.getElementById("hint");
+const toggle = document.getElementById("toggle");
+const clock = document.getElementById("clock");
+const statusDot = document.getElementById("statusDot");
+
+/* ================= CLOCK ================= */
+function tickClock(){
+  const d = new Date();
+  clock.textContent = d.toLocaleString("fr-FR", { hour12:false });
+}
+setInterval(tickClock, 500);
+tickClock();
+
+/* ================= TOGGLE PASSWORD ================= */
+toggle.addEventListener("click", () => {
+  pwd.type = pwd.type === "password" ? "text" : "password";
+  toggle.textContent = pwd.type === "password" ? "↯" : "⟐";
+  pwd.focus();
+});
+
+/* ================= CRYPTO ================= */
+function hex(buffer) {
+  return [...new Uint8Array(buffer)]
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function sha256(message) {
+  const data = new TextEncoder().encode(message);
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return hex(digest);
+}
+
+/* ================= HINT ================= */
+function setHint(text, kind="neutral"){
+  hint.classList.remove("ok","bad");
+  if(kind==="ok") hint.classList.add("ok");
+  if(kind==="bad") hint.classList.add("bad");
+  hint.innerHTML = `<span class="mono">log:</span> ${text}`;
+}
+
+/* ================= SUBMIT ================= */
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const value = pwd.value.trim();
+
+  if(!value){
+    setHint("champ vide. la chambre reste scellée.", "bad");
+    return;
+  }
+
+  statusDot.classList.add("shake");
+  setHint("analyse biométrique…", "neutral");
+
+  try{
+    const computed = await sha256(`${SALT}:${value}`);
+
+    if(computed === EXPECTED_HASH_HEX){
+      setHint("authentification acceptée. déverrouillage…", "ok");
+      localStorage.setItem(TOKEN_KEY, TOKEN_VALUE);
+      setTimeout(() => {
+        window.location.href = "davidsonne_mmh.html";
+      }, 650);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+
+      // Plein écran (geste utilisateur)
+      try{
+        if(!document.fullscreenElement){
+          await document.documentElement.requestFullscreen();
+        }
+      }catch(_){}
+
+      showLockedScreen();
+    }
+  } finally {
+    setTimeout(()=>statusDot.classList.remove("shake"), 350);
+  }
+});
+
+/* ================= LOCK SCREEN ================= */
+function showLockedScreen(){
+  // Blocage total
+  const block = e => { e.preventDefault(); e.stopPropagation(); return false; };
+  ["contextmenu","selectstart","keydown","keyup","keypress",
+   "mousedown","mouseup","click","touchstart","touchend","wheel"]
+   .forEach(evt => document.addEventListener(evt, block, {capture:true, passive:false}));
+
+  document.body.className = "lock bg";
+  document.body.innerHTML = `
+    <div class="noise"></div>
+    <div class="scanlines"></div>
+    <div class="glitchWall"></div>
+
+    <main class="lockWrap">
+      <div>
+        <h1 class="lockTitle glitch">INTRUSION DÉTECTÉE</h1>
+        <div class="lockBox">
+          <p class="lockMsg">
+            <span class="accent">Mot de passe erroné.</span><br><br>
+            Nous avons envoyé un message d’erreur au propriétaire de l’ordinateur.<br>
+            Merci de rester là où vous êtes, <span class="accent">les mains derrière la tête.</span>
+          </p>
+          <p class="lockTiny mono">
+            mmh://containment • status: sealed • input: disabled
+          </p>
+        </div>
+      </div>
+    </main>
+  `;
+
+  document.querySelectorAll(".glitch").forEach(el =>
+    el.setAttribute("data-text", el.textContent.trim())
+  );
+
+  startLockedAudio();
+}
+
+/* ================= AUDIO ================= */
+let ctx, master, started = false;
+
+function makeDistortionCurve(amount = 60) {
+  const n = 44100;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((3 + amount) * x * 20 * Math.PI) /
+               (Math.PI + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+function startLockedAudio(){
+  if(started) return;
+  started = true;
+
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+master = ctx.createGain();
+master.gain.value = 0.0001;
+
+// LIMITEUR DE SÉCURITÉ (empêche toute explosion sonore)
+const limiter = ctx.createDynamicsCompressor();
+limiter.threshold.value = -24;
+limiter.knee.value = 0;
+limiter.ratio.value = 20;
+limiter.attack.value = 0.003;
+limiter.release.value = 0.1;
+
+master.connect(limiter);
+limiter.connect(ctx.destination);
+
+
+  const distort = ctx.createWaveShaper();
+  distort.curve = makeDistortionCurve(60);
+
+  const band = ctx.createBiquadFilter();
+  band.type = "bandpass";
+  band.frequency.value = 1400;
+  band.Q.value = 1.2;
+
+  const o1 = ctx.createOscillator();
+  const o2 = ctx.createOscillator();
+  o1.type = "sawtooth"; o1.frequency.value = 820;
+  o2.type = "square";   o2.frequency.value = 1240;
+
+  const mix = ctx.createGain();
+  mix.gain.value = 0.04;
+
+
+  o1.connect(mix); o2.connect(mix);
+  mix.connect(band);
+  band.connect(distort);
+
+  const amp = ctx.createGain();
+  amp.gain.value = 0.9;
+  distort.connect(amp);
+  amp.connect(master);
+
+  o1.start(); o2.start();
+
+  const t = ctx.currentTime;
+  master.gain.linearRampToValueAtTime(0.06, t + 0.35);
+
+}
+
+/* ================= DEV TOOL ================= */
+window.makeHash = async (password) => {
+  const h = await sha256(`${SALT}:${password}`);
+  console.log("EXPECTED_HASH_HEX =", h);
+  return h;
+};
+</script>
+
+</body>
+</html>

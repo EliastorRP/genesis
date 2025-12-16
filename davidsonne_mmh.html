@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Archive Davidsonne — MMH</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="bg">
+  <div class="noise"></div>
+  <div class="scanlines"></div>
+
+  <main class="frame">
+    <header class="top">
+      <div class="sig">MMH / ARCHIVE</div>
+      <div class="status">
+        <span class="dot ok"></span>
+        <span class="txt">ACCÈS ACCORDÉ</span>
+      </div>
+    </header>
+
+    <section class="panel">
+      <h1 class="title glitch" data-text="ARCHIVE : GENESIS">ARCHIVE : GENESIS</h1>
+      <p class="subtitle">
+        Dossier déclassifié. Lecture autorisée. <span class="accent">Ne pas diffuser.</span>
+      </p>
+
+      <div class="cardGrid">
+        <article class="card">
+          <h2 class="cardTitle">⟐ Portail</h2>
+          <p class="cardText">
+            Le contenu a été externalisé vers un site annexe. Ouvrez le portail quand vous êtes prêt.
+          </p>
+          <a class="btn" target="_blank" rel="noreferrer" href="https://sites.google.com/view/g-davidsonne/accès-autorisé">
+            <span class="btnGlow"></span>
+            OUVRIR LE GOOGLE SITE
+          </a>
+          <p class="micro mono">trace: mmh://gateway/genesis</p>
+        </article>
+
+        <article class="card">
+          <h2 class="cardTitle">⚠ Notes d’anomalie</h2>
+          <ul class="list">
+            <li>interférences : <span class="accent">persistantes</span></li>
+            <li>Autorisations : <span class="accent">Restreintes</span></li>
+            <li>protocole : <span class="accent">non documenté</span></li>
+          </ul>
+          <button class="btn ghost" id="lockBtn" type="button">RE-VERROUILLER</button>
+          <p class="micro mono">conseil: fermer après consultation</p>
+        </article>
+      </div>
+
+      <div class="terminal">
+        <div class="termHead">
+          <span class="mono">mmh@node:~</span>
+          <span class="mono" id="ts"></span>
+        </div>
+        <pre class="termBody" id="term">
+[boot] liaison établie...
+[scan] intégrité du dossier : OK
+[warn] certaines lignes ont été volontairement corrompues.
+        </pre>
+      </div>
+
+      <div class="footer">
+        <span class="mono">MMH-SEC</span>
+        <span class="mono">|</span>
+        <span class="mono">SESSION ACTIVE</span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Protection "soft": si pas de token, on renvoie à l'index.
+    const TOKEN_KEY = "mmh_access_token";
+    const TOKEN_VALUE = "mmh_ok_v1";
+
+    if (localStorage.getItem(TOKEN_KEY) !== TOKEN_VALUE) {
+      window.location.replace("index.html");
+    }
+
+    // Terminal vibe
+    const ts = document.getElementById("ts");
+    const term = document.getElementById("term");
+    function now(){
+      const d = new Date();
+      return d.toLocaleString("fr-FR", { hour12:false });
+    }
+    ts.textContent = now();
+    setInterval(()=>ts.textContent = now(), 1000);
+
+    const lines = [
+      "[io] extraction fragments…",
+      "[ok] checks: 8f3a-11d0-xx??",
+      "[err] segment AN▓▒▒░",
+      "[trace] ⟐ ⟐ ⟐",
+      "[warn] ne suivez pas les voix dans le couloir.",
+    ];
+    let i = 0;
+    setInterval(() => {
+      term.textContent += "\n" + lines[i % lines.length];
+      term.scrollTop = term.scrollHeight;
+      i++;
+    }, 1400);
+
+    document.querySelectorAll(".glitch").forEach(el => {
+    el.setAttribute("data-text", el.textContent.trim());
+  });
+
+    // Lock
+    document.getElementById("lockBtn").addEventListener("click", () => {
+      localStorage.removeItem(TOKEN_KEY);
+      window.location.replace("index.html");
+    });
+  </script>
+</body>
+</html>
